@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code-to-Cartoon</title>
+<style>
+:root{
+  --bg:#f6f5f0;--card:#fff;--ink:#1d1d1b;--muted:#77776f;--line:#e3e1d8;
+  --accent:#3a6ea5;--accent-ink:#fff;--hot:#e0642f;--code:#f1efe7;--cur:#ffe9a6;
+  --num:#d9e8fb;--str:#d8f1e3;--flag:#fde1cf;--other:#e9e1f6;--bubble:#fff8e1;
+  --head:#8fb8e8;--body:#5f8fc4;--face:#1d2b3a;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){
+  --bg:#151614;--card:#1e1f1d;--ink:#ecebe4;--muted:#92928a;--line:#2f302c;
+  --accent:#5b97d6;--accent-ink:#0d1620;--hot:#f2804d;--code:#252622;--cur:#5a4a12;
+  --num:#23405f;--str:#1f4a37;--flag:#5b3420;--other:#3d2f57;--bubble:#2c2a1c;
+  --head:#4d7fb8;--body:#38618f;--face:#e8f1fb;}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:24px 16px 56px}
+h1{margin:0;font-size:26px;letter-spacing:-.01em}
+.sub{margin:2px 0 18px;color:var(--muted)}
+h3{margin:0 0 10px;font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px;align-items:start}
+@media (max-width:900px){.layout{grid-template-columns:1fr}}
+@media (min-width:901px){.layout>section:first-child{position:sticky;top:12px}}
+.dock{position:sticky;top:0;z-index:5;display:flex;flex-direction:column;gap:10px;background:var(--bg);padding:4px 0 10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;align-items:center}
+button,select{font:inherit;color:var(--ink)}
+button{padding:7px 13px;border-radius:8px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+select{padding:7px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);max-width:100%}
+[hidden]{display:none!important}
+textarea{width:100%;height:420px;resize:vertical;padding:12px;border-radius:8px;border:1px solid var(--line);
+  background:var(--code);color:var(--ink);font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;tab-size:4}
+ol#codeview{list-style:none;margin:0;padding:6px 0;border:1px solid var(--line);border-radius:8px;background:var(--code);
+  max-height:460px;overflow:auto;font:13.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+#codeview li{display:flex;gap:10px;padding:0 12px 0 6px;white-space:pre;transition:background .25s}
+#codeview .no{flex:none;width:2.2em;text-align:right;color:var(--muted);user-select:none}
+#codeview .arrow{flex:none;width:1.1em;color:var(--hot);font-weight:700;user-select:none}
+#codeview .txt{flex:none}
+#codeview li{min-width:max-content}
+#codeview li.cur{background:var(--cur)}
+#msg{min-height:1.4em;margin:10px 0 0;color:var(--muted);font-size:14px}
+#msg.err{color:var(--hot)}
+.stage{display:flex;flex-direction:column;gap:14px}
+.talk{display:flex;gap:14px;align-items:center}
+#mascot{width:92px;height:92px;flex:none}
+#mascot .head{fill:var(--head)}#mascot .bodyp{fill:var(--body)}
+#mascot .eye{fill:#fff}#mascot .pupil{fill:var(--face)}
+#mascot .ant{fill:var(--hot)}#mascot line{stroke:var(--body);stroke-width:4;stroke-linecap:round}
+#mascot #mouth{fill:none;stroke:var(--face);stroke-width:4;stroke-linecap:round}
+#mascot.bounce{animation:bounce .45s ease}
+@keyframes bounce{0%{transform:translateY(0)}35%{transform:translateY(-9px) rotate(-3deg)}70%{transform:translateY(0) rotate(2deg)}100%{transform:none}}
+.bubble{position:relative;flex:1;min-width:0;background:var(--bubble);border:1px solid var(--line);border-radius:14px;padding:12px 15px;min-height:74px}
+.bubble::before{content:"";position:absolute;left:-9px;top:30px;width:16px;height:16px;background:var(--bubble);
+  border-left:1px solid var(--line);border-bottom:1px solid var(--line);transform:rotate(45deg)}
+#main{font-weight:650}
+#note{margin-top:3px;color:var(--muted);font-size:14px}
+code{font:13px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--code);padding:1px 5px;border-radius:5px}
+#stack{display:flex;flex-direction:column;gap:10px}
+.frame{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--bg)}
+.frame.current{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent)}
+.frame.enter{animation:slide .4s ease}
+@keyframes slide{from{opacity:0;transform:translateY(-14px) scale(.97)}to{opacity:1;transform:none}}
+.fhead{display:flex;justify-content:space-between;gap:8px;margin-bottom:8px;font-weight:650}
+.fhead small{font-weight:400;color:var(--muted)}
+.retval{margin-top:8px;padding:5px 10px;border-radius:8px;background:var(--str);font-weight:600;animation:slide .35s ease}
+.vars{display:flex;flex-wrap:wrap;gap:10px}
+.var{min-width:64px;max-width:100%}
+.vname{font:12.5px ui-monospace,Menlo,Consolas,monospace;color:var(--muted);margin-bottom:3px}
+.val{display:inline-block;padding:3px 10px;border-radius:8px;font:14px ui-monospace,Menlo,Consolas,monospace;word-break:break-all}
+.tv-num{background:var(--num)}.tv-str{background:var(--str)}.tv-flag{background:var(--flag)}.tv-other{background:var(--other)}
+.var.changed .val,.var.changed .cell,.var.changed .row,.var.changed .empty{animation:pop .7s ease}
+.var.changed .vname{color:var(--hot);font-weight:700}
+@keyframes pop{0%{transform:scale(1)}30%{transform:scale(1.25);box-shadow:0 0 0 4px var(--hot)}100%{transform:scale(1);box-shadow:0 0 0 0 transparent}}
+.seq{display:flex;flex-wrap:wrap;gap:4px}
+.cell{border:1px solid var(--line);border-radius:7px;text-align:center;min-width:34px;overflow:hidden;background:var(--card)}
+.cell .idx{font-size:10.5px;color:var(--muted);background:var(--code);padding:0 4px}
+.cell .val{border-radius:0;display:block}
+.more,.empty{color:var(--muted);font-size:13px;align-self:center;padding:2px 6px}
+.map,.obj{display:flex;flex-direction:column;gap:3px}
+.row{display:flex;align-items:center;gap:6px}
+.row .k{font:13px ui-monospace,Menlo,Consolas,monospace;color:var(--muted)}
+.obj .cls{font-size:12px;color:var(--muted)}
+pre#out{margin:0;min-height:52px;max-height:180px;overflow:auto;padding:10px 12px;border-radius:8px;background:#14161a;color:#d9f2d9;
+  font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;word-break:break-all}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.controls input[type=range]{flex:1;min-width:140px;accent-color:var(--accent)}
+#count{color:var(--muted);font-variant-numeric:tabular-nums;min-width:96px;text-align:right}
+.hint{color:var(--muted);text-align:center;padding:40px 10px}
+footer{margin-top:28px;color:var(--muted);font-size:13px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>Code-to-Cartoon</h1>
+  <p class="sub">Paste Python, press Run, and watch it execute one step at a time.</p>
+
+  <div class="layout">
+    <section class="card">
+      <div class="bar">
+        <select id="examples" aria-label="Example programs"></select>
+        <button id="run" class="primary">&#9654; Run &amp; explain</button>
+        <button id="edit" hidden>&#9998; Edit code</button>
+        <button id="dl" hidden>&#11015; Download page</button>
+      </div>
+      <textarea id="src" spellcheck="false" aria-label="Python code"></textarea>
+      <ol id="codeview" hidden></ol>
+      <p id="msg" role="status"></p>
+    </section>
+
+    <section class="stage" id="stage">
+      <div class="card hint" id="hint">Pick an example or write your own code, then press <b>Run &amp; explain</b>.</div>
+      <div id="player" hidden>
+        <div class="dock">
+        <div class="card talk">
+          <svg id="mascot" viewBox="0 0 120 120" aria-hidden="true">
+            <line x1="60" y1="22" x2="60" y2="10"/><circle class="ant" cx="60" cy="8" r="6"/>
+            <rect class="head" x="20" y="22" width="80" height="68" rx="28"/>
+            <circle class="eye" cx="44" cy="52" r="10"/><circle class="eye" cx="76" cy="52" r="10"/>
+            <circle class="pupil" id="pl" cx="45" cy="53" r="5"/><circle class="pupil" id="pr" cx="77" cy="53" r="5"/>
+            <path id="mouth" d="M44 74 Q60 84 76 74"/>
+            <rect class="bodyp" x="34" y="94" width="52" height="20" rx="9"/>
+          </svg>
+          <div class="bubble"><div id="main"></div><div id="note"></div></div>
+        </div>
+        <div class="card controls">
+          <button id="first" title="Back to start">&#9198;</button>
+          <button id="prev" title="Previous step (Left arrow)">&#9664;</button>
+          <button id="play" class="primary" title="Play / pause (Space)">&#9654; Play</button>
+          <button id="next" title="Next step (Right arrow)">&#9654;&#9654;</button>
+          <input type="range" id="slider" min="0" max="0" value="0" aria-label="Step">
+          <span id="count"></span>
+          <select id="speed" aria-label="Speed">
+            <option value="1300">Slow</option><option value="750" selected>Normal</option><option value="260">Fast</option>
+          </select>
+        </div>
+        </div>
+        <div class="card" style="margin-top:14px"><h3>Call stack</h3><div id="stack"></div></div>
+        <div class="card" style="margin-top:14px"><h3>Output</h3><pre id="out"></pre></div>
+      </div>
+    </section>
+  </div>
+  <footer>Runs only on your computer. Imports are limited to a safe list (math, random, collections&hellip;).</footer>
+</main>
+
+<script>
+"use strict";
+const PRELOAD = {"code": "from collections import deque\n\nstack = []\nqueue = deque()\n\nfor item in [\"a\", \"b\", \"c\"]:\n    stack.append(item)\n    queue.append(item)\n\nprint(\"stack pops:\", stack.pop(), stack.pop())\nprint(\"queue pops:\", queue.popleft(), queue.popleft())\n", "trace": {"steps": [{"e": "call", "ln": 0, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 0, "v": {}}]}, {"e": "line", "ln": 1, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 1, "v": {}}]}, {"e": "line", "ln": 3, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 3, "v": {}}]}, {"e": "line", "ln": 4, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 4, "v": {"stack": {"t": "list", "k": "seq", "n": 0, "items": []}}}]}, {"e": "line", "ln": 6, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 6, "v": {"stack": {"t": "list", "k": "seq", "n": 0, "items": []}, "queue": {"t": "deque", "k": "seq", "n": 0, "items": []}}}]}, {"e": "line", "ln": 7, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 7, "v": {"stack": {"t": "list", "k": "seq", "n": 0, "items": []}, "queue": {"t": "deque", "k": "seq", "n": 0, "items": []}, "item": {"t": "str", "v": "'a'"}}}]}, {"e": "line", "ln": 8, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 8, "v": {"stack": {"t": "list", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "queue": {"t": "deque", "k": "seq", "n": 0, "items": []}, "item": {"t": "str", "v": "'a'"}}}]}, {"e": "line", "ln": 6, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 6, "v": {"stack": {"t": "list", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "queue": {"t": "deque", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "item": {"t": "str", "v": "'a'"}}}]}, {"e": "line", "ln": 7, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 7, "v": {"stack": {"t": "list", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "queue": {"t": "deque", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "item": {"t": "str", "v": "'b'"}}}]}, {"e": "line", "ln": 8, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 8, "v": {"stack": {"t": "list", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "queue": {"t": "deque", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "item": {"t": "str", "v": "'b'"}}}]}, {"e": "line", "ln": 6, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 6, "v": {"stack": {"t": "list", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "queue": {"t": "deque", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "item": {"t": "str", "v": "'b'"}}}]}, {"e": "line", "ln": 7, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 7, "v": {"stack": {"t": "list", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "queue": {"t": "deque", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "item": {"t": "str", "v": "'c'"}}}]}, {"e": "line", "ln": 8, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 8, "v": {"stack": {"t": "list", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "queue": {"t": "deque", "k": "seq", "n": 2, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}]}, "item": {"t": "str", "v": "'c'"}}}]}, {"e": "line", "ln": 6, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 6, "v": {"stack": {"t": "list", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "queue": {"t": "deque", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "item": {"t": "str", "v": "'c'"}}}]}, {"e": "line", "ln": 10, "f": "<module>", "d": 1, "o": "", "s": [{"n": "<module>", "ln": 10, "v": {"stack": {"t": "list", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "queue": {"t": "deque", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "item": {"t": "str", "v": "'c'"}}}]}, {"e": "line", "ln": 11, "f": "<module>", "d": 1, "o": "stack pops: c b\n", "s": [{"n": "<module>", "ln": 11, "v": {"stack": {"t": "list", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "queue": {"t": "deque", "k": "seq", "n": 3, "items": [{"t": "str", "v": "'a'"}, {"t": "str", "v": "'b'"}, {"t": "str", "v": "'c'"}]}, "item": {"t": "str", "v": "'c'"}}}]}, {"e": "return", "ln": 11, "f": "<module>", "d": 1, "o": "queue pops: a b\n", "s": [{"n": "<module>", "ln": 11, "v": {"stack": {"t": "list", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'a'"}]}, "queue": {"t": "deque", "k": "seq", "n": 1, "items": [{"t": "str", "v": "'c'"}]}, "item": {"t": "str", "v": "'c'"}}}], "r": {"t": "NoneType", "v": "None"}}, {"e": "end", "ln": 0, "f": "", "d": 0, "o": "", "s": []}], "truncated": false, "error": null, "python": "3.13.18"}};
+const $ = (id) => document.getElementById(id);
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const EXAMPLES = {
+  "Factorial (recursion)": `def factorial(n):
+    if n <= 1:
+        return 1
+    return n * factorial(n - 1)
+
+result = factorial(4)
+print("4! =", result)
+`,
+  "Bubble sort": `numbers = [5, 2, 4, 1]
+n = len(numbers)
+for i in range(n):
+    for j in range(n - 1 - i):
+        if numbers[j] > numbers[j + 1]:
+            numbers[j], numbers[j + 1] = numbers[j + 1], numbers[j]
+print(numbers)
+`,
+  "Count words (dict)": `text = "the cat and the hat and the bat"
+counts = {}
+for word in text.split():
+    if word in counts:
+        counts[word] += 1
+    else:
+        counts[word] = 1
+print(counts)
+`,
+  "Fibonacci (loop)": `a, b = 0, 1
+for step in range(7):
+    print(a)
+    a, b = b, a + b
+`,
+  "Classes and objects": `class Counter:
+    def __init__(self, name):
+        self.name = name
+        self.value = 0
+
+    def add(self, amount):
+        self.value += amount
+        return self.value
+
+c = Counter("clicks")
+c.add(2)
+c.add(5)
+print(c.name, c.value)
+`,
+  "A bug (crash)": `def average(values):
+    total = 0
+    for v in values:
+        total += v
+    return total / len(values)
+
+print(average([4, 8, 6]))
+print(average([]))
+`,
+};
+
+const MOODS = {
+  call:      { mouth: "M44 72 Q60 90 76 72", eye: 10, say: "\u{1F4DE}" },
+  line:      { mouth: "M46 76 Q60 84 74 76", eye: 10 },
+  return:    { mouth: "M42 70 Q60 94 78 70", eye: 11 },
+  exception: { mouth: "M52 80 Q60 66 68 80 Q60 88 52 80", eye: 13 },
+  end:       { mouth: "M44 72 Q60 88 76 72", eye: 10 },
+};
+
+let lines = [], trace = null, cur = 0, timer = null, locked = false;
+
+/* ---------- helpers that turn trace values into text / DOM ---------- */
+function fmt(v) {
+  if (!v) return "";
+  if (v.k === "seq") {
+    const inner = v.items.map(fmt).join(", ") + (v.n > v.items.length ? ", …" : "");
+    if (v.t === "tuple") return "(" + inner + ")";
+    if (v.t === "list") return "[" + inner + "]";
+    return v.t === "set" ? "{" + inner + "}" : v.t + "([" + inner + "])";
+  }
+  if (v.k === "map") {
+    return "{" + v.items.map((p) => fmt(p[0]) + ": " + fmt(p[1])).join(", ") + (v.n > v.items.length ? ", …" : "") + "}";
+  }
+  if (v.k === "obj") return v.t + "(" + v.items.map((p) => p[0] + "=" + fmt(p[1])).join(", ") + ")";
+  return v.v;
+}
+function typeClass(t) {
+  if (t === "int" || t === "float" || t === "complex") return "num";
+  if (t === "str" || t === "bytes") return "str";
+  if (t === "bool" || t === "NoneType") return "flag";
+  return "other";
+}
+function renderValue(v) {
+  if (v.k === "seq") {
+    const box = el("div", "seq");
+    const indexed = v.t === "list" || v.t === "tuple" || v.t === "deque";
+    v.items.forEach((x, idx) => {
+      const cell = el("div", "cell");
+      if (indexed) cell.appendChild(el("div", "idx", String(idx)));
+      cell.appendChild(renderValue(x));
+      box.appendChild(cell);
+    });
+    if (v.n === 0) box.appendChild(el("div", "empty", "empty " + v.t));
+    if (v.n > v.items.length) box.appendChild(el("div", "more", "+" + (v.n - v.items.length) + " more"));
+    return box;
+  }
+  if (v.k === "map") {
+    const box = el("div", "map");
+    v.items.forEach((p) => {
+      const row = el("div", "row");
+      row.appendChild(renderValue(p[0]));
+      row.appendChild(el("span", "k", "→"));
+      row.appendChild(renderValue(p[1]));
+      box.appendChild(row);
+    });
+    if (v.n === 0) box.appendChild(el("div", "empty", "empty dict"));
+    if (v.n > v.items.length) box.appendChild(el("div", "more", "+" + (v.n - v.items.length) + " more"));
+    return box;
+  }
+  if (v.k === "obj") {
+    const box = el("div", "obj");
+    box.appendChild(el("div", "cls", v.t + " object"));
+    v.items.forEach((p) => {
+      const row = el("div", "row");
+      row.appendChild(el("span", "k", p[0] + ":"));
+      row.appendChild(renderValue(p[1]));
+      box.appendChild(row);
+    });
+    return box;
+  }
+  return el("span", "val tv-" + typeClass(v.t), v.v);
+}
+
+/* ---------- plain-English narration ---------- */
+function changesOf(s, prev) {
+  const top = s.s[s.s.length - 1];
+  if (!top || !prev) return [];
+  const pf = frameInPrev(s, prev, s.s.length - 1);
+  const out = [];
+  Object.keys(top.v).forEach((name) => {
+    const now = top.v[name];
+    if (!pf || !(name in pf.v)) out.push(name + " is now " + fmt(now));
+    else if (JSON.stringify(pf.v[name]) !== JSON.stringify(now)) out.push(name + " changed from " + fmt(pf.v[name]) + " to " + fmt(now));
+  });
+  return out;
+}
+// a "return" right after an "exception" in the same frame means the error is passing through, not a normal return
+function unwinding(s, prev) {
+  return s.e === "return" && !!prev && prev.e === "exception" && prev.f === s.f && prev.d === s.d;
+}
+function describe(s, prev) {
+  const top = s.s[s.s.length - 1];
+  const src = (lines[s.ln - 1] || "").trim();
+  switch (s.e) {
+    case "call": {
+      if (top.n === "<module>") return { main: "Let's start running the program!", note: "I'll read it from the first line to the last." };
+      const args = Object.keys(top.v).map((k) => k + "=" + fmt(top.v[k])).join(", ");
+      return { main: "Calling " + top.n + "(" + args + ")", note: "A new box appears on the call stack with its own variables." };
+    }
+    case "return": {
+      if (unwinding(s, prev)) {
+        if (top.n === "<module>") return { main: "Nothing catches the error, so the program stops here.", note: "", mood: "exception" };
+        return { main: top.n + " stops because of the error", note: "The error travels up to whoever called it.", mood: "exception" };
+      }
+      if (top.n === "<module>") return { main: "The program reaches the end.", note: "" };
+      return { main: top.n + " is done and hands back " + fmt(s.r), note: "Its box leaves the stack and we continue where we were called from." };
+    }
+    case "exception":
+      return { main: "Oops! " + s.x, note: src ? "It happened on line " + s.ln + ": " + src : "" };
+    case "end": {
+      const e = trace.error;
+      if (e) return { main: "The program stopped with an error: " + e.type + ": " + e.msg + (e.line ? " (line " + e.line + ")" : ""), note: "Step back to see what led to it." };
+      return { main: trace.truncated ? "I stopped here: that was a lot of steps!" : "All done!", note: trace.truncated ? "Long programs are cut off so the page stays fast." : "Check the output below." };
+    }
+    default: {
+      const ch = changesOf(s, prev);
+      return { main: "Next, line " + s.ln + ": " + src, note: ch.length ? "Just happened: " + ch.slice(0, 3).join("; ") : "" };
+    }
+  }
+}
+
+/* ---------- rendering ---------- */
+function frameInPrev(s, prev, k) {
+  const offset = s.d - s.s.length, pOffset = prev.d - prev.s.length;
+  const pf = prev.s[k + offset - pOffset];
+  return pf && pf.n === s.s[k].n ? pf : null;
+}
+function renderStack(s, prev) {
+  const root = $("stack");
+  root.replaceChildren();
+  if (!s.s.length) { root.appendChild(el("div", "empty", "(nothing running)")); return; }
+  if (s.d > s.s.length) root.appendChild(el("div", "more", "… " + (s.d - s.s.length) + " earlier frames hidden"));
+  for (let k = s.s.length - 1; k >= 0; k--) {
+    const fr = s.s[k];
+    const pf = prev ? frameInPrev(s, prev, k) : null;
+    const box = el("div", "frame" + (k === s.s.length - 1 ? " current" : "") + (pf ? "" : " enter"));
+    const head = el("div", "fhead");
+    head.appendChild(el("span", "", fr.n === "<module>" ? "main program" : fr.n + "()"));
+    head.appendChild(el("small", "", fr.ln ? "line " + fr.ln : ""));
+    box.appendChild(head);
+    const vars = el("div", "vars");
+    const names = Object.keys(fr.v);
+    names.forEach((name) => {
+      const changed = !!prev && (!pf || !(name in pf.v) || JSON.stringify(pf.v[name]) !== JSON.stringify(fr.v[name]));
+      const item = el("div", "var" + (changed ? " changed" : ""));
+      item.appendChild(el("div", "vname", name));
+      item.appendChild(renderValue(fr.v[name]));
+      vars.appendChild(item);
+    });
+    if (!names.length) vars.appendChild(el("div", "empty", "no variables yet"));
+    box.appendChild(vars);
+    if (s.e === "return" && k === s.s.length - 1 && fr.n !== "<module>" && !unwinding(s, prev)) {
+      box.appendChild(el("div", "retval", "↩ returns " + fmt(s.r)));
+    }
+    root.appendChild(box);
+  }
+}
+function renderCaption(s, prev) {
+  const d = describe(s, prev);
+  const main = $("main");
+  main.replaceChildren();
+  // show anything between backticks-like source in a code style: keep it simple, plain text
+  main.textContent = d.main;
+  $("note").textContent = d.note;
+  const mood = MOODS[d.mood || s.e] || MOODS.line;
+  $("mouth").setAttribute("d", mood.mouth);
+  const eyeR = mood.eye + 0;
+  document.querySelectorAll("#mascot .eye").forEach((e) => e.setAttribute("r", String(eyeR)));
+  const mascot = $("mascot");
+  mascot.classList.remove("bounce");
+  void mascot.getBoundingClientRect();
+  if (s.e !== "line") mascot.classList.add("bounce");
+  mascot.dataset.mood = d.mood || s.e;
+}
+function renderCode(s) {
+  document.querySelectorAll("#codeview li").forEach((li) => {
+    const on = s.e !== "end" && s.ln > 0 && Number(li.dataset.ln) === s.ln;
+    li.classList.toggle("cur", on);
+    li.querySelector(".arrow").textContent = on ? "▶" : "";
+    if (on) {
+      const box = $("codeview");
+      box.scrollTop = Math.max(0, li.offsetTop - box.clientHeight / 2);
+    }
+  });
+}
+function render() {
+  const s = trace.steps[cur], prev = cur > 0 ? trace.steps[cur - 1] : null;
+  renderCode(s);
+  renderCaption(s, prev);
+  renderStack(s, prev);
+  let out = "";
+  for (let k = 0; k <= cur; k++) out += trace.steps[k].o;
+  $("out").textContent = out;
+  $("slider").value = String(cur);
+  $("count").textContent = "Step " + (cur + 1) + " / " + trace.steps.length;
+  $("first").disabled = $("prev").disabled = cur === 0;
+  $("next").disabled = cur >= trace.steps.length - 1;
+}
+
+/* ---------- playback ---------- */
+function go(n) {
+  cur = Math.max(0, Math.min(trace.steps.length - 1, n));
+  render();
+}
+function pause() {
+  if (timer) clearInterval(timer);
+  timer = null;
+  $("play").textContent = "▶ Play";
+}
+function play() {
+  if (cur >= trace.steps.length - 1) go(0);
+  $("play").textContent = "⏸ Pause";
+  timer = setInterval(() => {
+    if (cur >= trace.steps.length - 1) pause();
+    else go(cur + 1);
+  }, Number($("speed").value));
+}
+
+/* ---------- modes ---------- */
+function message(text, isError) {
+  $("msg").textContent = text || "";
+  $("msg").className = isError ? "err" : "";
+}
+function showTrace(code, data) {
+  lines = code.split("\n");
+  if (lines.length && lines[lines.length - 1] === "") lines.pop();
+  trace = data;
+  const list = $("codeview");
+  list.replaceChildren();
+  lines.forEach((text, idx) => {
+    const li = el("li");
+    li.dataset.ln = String(idx + 1);
+    li.appendChild(el("span", "arrow"));
+    li.appendChild(el("span", "no", String(idx + 1)));
+    li.appendChild(el("span", "txt", text));
+    list.appendChild(li);
+  });
+  $("src").hidden = true;
+  list.hidden = false;
+  $("edit").hidden = locked;
+  $("dl").hidden = locked;
+  $("run").hidden = true;
+  $("examples").hidden = true;
+  $("hint").hidden = true;
+  $("player").hidden = false;
+  $("slider").max = String(trace.steps.length - 1);
+  if (data.truncated) message("Showing the first " + (data.steps.length - 1) + " steps only (the program ran a very long time).");
+  else message("");
+  pause();
+  go(0);
+}
+function editMode() {
+  pause();
+  $("src").hidden = false;
+  $("codeview").hidden = true;
+  $("edit").hidden = true;
+  $("dl").hidden = true;
+  $("run").hidden = false;
+  $("examples").hidden = false;
+  $("player").hidden = true;
+  $("hint").hidden = false;
+  message("");
+}
+async function post(route, code) {
+  return fetch(route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code }) });
+}
+async function run() {
+  const code = $("src").value;
+  $("run").disabled = true;
+  message("Tracing your code…");
+  try {
+    const res = await post("/api/trace", code);
+    const data = await res.json();
+    if (!res.ok) { message(data.error || "Request failed (" + res.status + ").", true); return; }
+    if (data.error && !data.steps.length) {
+      const e = data.error;
+      message(e.type + (e.line ? " on line " + e.line : "") + ": " + e.msg, true);
+      return;
+    }
+    showTrace(code, data);
+  } catch (err) {
+    message("Could not reach the local server. Is it still running?", true);
+  } finally {
+    $("run").disabled = false;
+  }
+}
+async function download() {
+  try {
+    const res = await post("/api/export", $("src").value);
+    if (!res.ok) { message("Could not create the page.", true); return; }
+    const url = URL.createObjectURL(new Blob([await res.text()], { type: "text/html" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "code-cartoon.html";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  } catch (err) {
+    message("Could not reach the local server.", true);
+  }
+}
+
+/* ---------- wiring ---------- */
+Object.keys(EXAMPLES).forEach((name) => {
+  const o = el("option", "", name);
+  o.value = name;
+  $("examples").appendChild(o);
+});
+$("examples").addEventListener("change", () => { $("src").value = EXAMPLES[$("examples").value]; });
+$("src").value = EXAMPLES[Object.keys(EXAMPLES)[0]];
+$("src").addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const t = e.target, a = t.selectionStart;
+    t.value = t.value.slice(0, a) + "    " + t.value.slice(t.selectionEnd);
+    t.selectionStart = t.selectionEnd = a + 4;
+  } else if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+    run();
+  }
+});
+$("run").addEventListener("click", run);
+$("edit").addEventListener("click", editMode);
+$("dl").addEventListener("click", download);
+$("first").addEventListener("click", () => { pause(); go(0); });
+$("prev").addEventListener("click", () => { pause(); go(cur - 1); });
+$("next").addEventListener("click", () => { pause(); go(cur + 1); });
+$("play").addEventListener("click", () => (timer ? pause() : play()));
+$("slider").addEventListener("input", (e) => { pause(); go(Number(e.target.value)); });
+$("speed").addEventListener("change", () => { if (timer) { pause(); play(); } });
+document.addEventListener("keydown", (e) => {
+  if (!trace || $("player").hidden || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT") return;
+  if (e.key === "ArrowRight") { pause(); go(cur + 1); }
+  else if (e.key === "ArrowLeft") { pause(); go(cur - 1); }
+  else if (e.key === " ") { e.preventDefault(); timer ? pause() : play(); }
+});
+
+if (PRELOAD) {
+  locked = true;
+  $("src").value = PRELOAD.code;
+  $("run").hidden = true;
+  showTrace(PRELOAD.code, PRELOAD.trace);
+  if (PRELOAD.trace.error && !PRELOAD.trace.steps.length) message(PRELOAD.trace.error.msg, true);
+}
+</script>
+</body>
+</html>
